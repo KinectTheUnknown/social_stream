@@ -390,7 +390,8 @@ class EventFlowEditor {
                     { id: 'obsSceneChanged', name: 'OBS Scene Changed' },
                     { id: 'obsMediaEnded', name: 'OBS Media Ended' },
                     // Matches OBS obs-browser's official replay-buffer event casing.
-                    { id: 'obsReplaybufferSaved', name: 'OBS Replay Buffer Saved' }
+                    { id: 'obsReplaybufferSaved', name: 'OBS Replay Buffer Saved' },
+                    { id: 'vendorEvent', name: 'OBS Vendor Event' }
                 ]
             },
             {
@@ -466,6 +467,14 @@ class EventFlowEditor {
                 triggers: [
                     { id: 'eventType', name: '📣 Event Type (Advanced)' },
                     { id: 'customJs', name: 'Custom Code' }
+                ]
+            },
+            {
+                id: 'vendor-events',
+                name: '🛒 Vendor Events',
+                expanded: false,
+                triggers: [
+                    { id: 'vendorEvent', name: '📦 Vendor Event' }
                 ]
             }
         ];
@@ -560,7 +569,8 @@ class EventFlowEditor {
                     { id: 'obsStartStreaming', name: '📡 Start Streaming' },
                     { id: 'obsStopStreaming', name: '⏹️ Stop Streaming' },
                     { id: 'obsReplayBufferControl', name: '⏺️ Control Replay Buffer' },
-                    { id: 'obsReplayBuffer', name: '💾 Save Replay Buffer' }
+                    { id: 'obsReplayBuffer', name: '💾 Save Replay Buffer' },
+                    { id: 'callVendorRequest', name: '🔌 Call Vendor Request' }
                 ]
             },
             {
@@ -2439,6 +2449,7 @@ class EventFlowEditor {
                 case 'obsSceneChanged': return 'OBS scene changed';
                 case 'obsMediaEnded': return `OBS media ended${node.config.sourceName ? `: ${node.config.sourceName}` : ''}`;
                 case 'obsReplaybufferSaved': return 'OBS replay buffer saved';
+                case 'vendorEvent': return `OBS vendor: ${node.config.vendorName || 'Any'}${node.config.eventType ? ` / ${node.config.eventType}` : ''}`;
                 default: return `${this.getNodeTitle(node)}`;
             }
         } else if (node.type === 'action') {
@@ -2519,6 +2530,7 @@ class EventFlowEditor {
                 case 'obsStopStreaming': return 'Stop Streaming';
                 case 'obsReplayBufferControl': return `${node.config.operation === 'stop' ? 'Stop' : node.config.operation === 'toggle' ? 'Toggle' : 'Start'} Replay Buffer`;
                 case 'obsReplayBuffer': return 'Save Replay Buffer';
+                case 'callVendorRequest': return `Vendor: ${node.config.vendorName || 'Not set'}${node.config.requestType ? ` (${node.config.requestType})` : ''}`;
                 // Spotify actions
                 case 'spotifySkip': return 'Skip to next track';
                 case 'spotifyPrevious': return 'Go to previous track';
@@ -3453,6 +3465,7 @@ class EventFlowEditor {
                 case 'obsSceneChanged': node.config = {}; break;
                 case 'obsMediaEnded': node.config = { sourceName: '' }; break;
                 case 'obsReplaybufferSaved': node.config = {}; break;
+                case 'vendorEvent': node.config = { vendorName: '', eventType: '' }; break;
                 case 'compareProperty': node.config = { property: 'donoValue', operator: 'gt', value: 0 }; break;
                 case 'randomChance': node.config = { probability: 0.1, cooldownMs: 0, maxPerMinute: 0, requireMessage: true }; break;
                 case 'voicePhrase': node.config = { phrase: 'ninja celebration', cooldown: 5 }; break;
@@ -3546,7 +3559,30 @@ class EventFlowEditor {
 				case 'obsToggleSource':
 					node.config = { sourceName: 'Source 1', sceneName: '', groupName: '', visible: 'toggle' };
 					break;
-				case 'obsSetText':
+				case 'callVendorRequest':
+				html += `
+					<div class="property-group">
+						<label class="property-label">Vendor Name</label>
+						<input type="text" class="property-input" id="prop-vendorName"
+							value="${this.escapeHtml(node.config.vendorName || '')}" placeholder="e.g., obs-advanced-masks">
+					</div>
+					<div class="property-group">
+						<label class="property-label">Request Type</label>
+						<input type="text" class="property-input" id="prop-requestType"
+							value="${this.escapeHtml(node.config.requestType || '')}" placeholder="e.g., SetMaskEnabled">
+					</div>
+					<div class="property-group">
+						<label class="property-label">Request Data (JSON)</label>
+						<textarea class="property-input" id="prop-requestData" rows="4" placeholder='{"key": "value"}'>${this.escapeHtml(typeof node.config.requestData === 'string' ? node.config.requestData : JSON.stringify(node.config.requestData || {}, null, 2))}</textarea>
+						<div class="property-help">JSON object sent as <code>requestData</code>. Supports template variables like <code>{username}</code>.</div>
+					</div>
+					<div class="property-group" style="background: #0d47a1; color: #fff; padding: 10px; border-radius: 4px;">
+						<strong>Requires OBS WebSocket:</strong><br>
+						Enable OBS WebSocket v5 in OBS 28+ and keep the Flow Actions overlay open. The default server URL is <code>ws://127.0.0.1:4455</code>.
+					</div>`;
+				break;
+
+			case 'obsSetText':
 					node.config = { sourceName: 'Text (GDI+)', text: '{username}: {message}' };
 					break;
 				case 'obsMediaControl':
@@ -3578,6 +3614,9 @@ class EventFlowEditor {
 					break;
 				case 'obsReplayBufferControl':
 					node.config = { operation: 'start' };
+					break;
+				case 'callVendorRequest':
+					node.config = { vendorName: '', requestType: '', requestData: '{}' };
 					break;
 				case 'obsReplayBuffer':
 					node.config = {};
@@ -4377,6 +4416,25 @@ class EventFlowEditor {
 					<div class="property-group" style="background: #e3f2fd; color: #333; padding: 10px; border-radius: 4px;">
 						<strong>OBS Media Ended</strong><br>
 						Triggers when OBS reports that a media input has finished playback. The source name is available as <code>meta.inputName</code>.<br><br>
+						Requires the Flow Actions page connected through OBS WebSocket v5.
+					</div>`;
+				break;
+
+			case 'vendorEvent':
+				html += `
+					<div class="property-group">
+						<label class="property-label">Vendor Name (optional)</label>
+						<input type="text" class="property-input" id="prop-vendorName"
+							value="${this.escapeHtml(node.config.vendorName || '')}" placeholder="Leave blank for any vendor">
+					</div>
+					<div class="property-group">
+						<label class="property-label">Event Type (optional)</label>
+						<input type="text" class="property-input" id="prop-eventType"
+							value="${this.escapeHtml(node.config.eventType || '')}" placeholder="Leave blank for any event type">
+					</div>
+					<div class="property-group" style="background: #e3f2fd; color: #333; padding: 10px; border-radius: 4px;">
+						<strong>OBS Vendor Event</strong><br>
+						Triggers when OBS emits a WebSocket v5 <code>VendorEvent</code>. Event fields are available as <code>meta.vendorName</code>, <code>meta.eventType</code>, and <code>meta.eventData</code>.<br><br>
 						Requires the Flow Actions page connected through OBS WebSocket v5.
 					</div>`;
 				break;
@@ -6013,6 +6071,29 @@ class EventFlowEditor {
 						2. Add a password only if your OBS server requires one<br>
 						3. Flow Actions expects OBS WebSocket v5 on OBS 28+ (default port 4455)<br>
 						Example: <code>actions.html?session=test&obsws=ws://127.0.0.1:4455</code>
+					</div>`;
+				break;
+
+			case 'callVendorRequest':
+				html += `
+					<div class="property-group">
+						<label class="property-label">Vendor Name</label>
+						<input type="text" class="property-input" id="prop-vendorName"
+							value="${this.escapeHtml(node.config.vendorName || '')}" placeholder="e.g., obs-advanced-masks">
+					</div>
+					<div class="property-group">
+						<label class="property-label">Request Type</label>
+						<input type="text" class="property-input" id="prop-requestType"
+							value="${this.escapeHtml(node.config.requestType || '')}" placeholder="e.g., SetMaskEnabled">
+					</div>
+					<div class="property-group">
+						<label class="property-label">Request Data (JSON)</label>
+						<textarea class="property-input" id="prop-requestData" rows="4" placeholder='{"key": "value"}'>${this.escapeHtml(typeof node.config.requestData === 'string' ? node.config.requestData : JSON.stringify(node.config.requestData || {}, null, 2))}</textarea>
+						<div class="property-help">JSON object sent as <code>requestData</code>. Supports template variables like <code>{username}</code>.</div>
+					</div>
+					<div class="property-group" style="background: #0d47a1; color: #fff; padding: 10px; border-radius: 4px;">
+						<strong>Requires OBS WebSocket:</strong><br>
+						Enable OBS WebSocket v5 in OBS 28+ and keep the Flow Actions overlay open. The default server URL is <code>ws://127.0.0.1:4455</code>.
 					</div>`;
 				break;
 

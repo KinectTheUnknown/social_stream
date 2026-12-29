@@ -767,6 +767,15 @@
             if (eventPayload.mediaAction !== undefined) {
                 meta.mediaAction = eventPayload.mediaAction;
             }
+            if (eventPayload.vendorName !== undefined) {
+                meta.vendorName = eventPayload.vendorName;
+            }
+            if (eventPayload.eventType !== undefined) {
+                meta.eventType = eventPayload.eventType;
+            }
+            if (eventPayload.eventData !== undefined) {
+                meta.eventData = eventPayload.eventData;
+            }
             if (extraMeta) {
                 Object.keys(extraMeta).forEach(function(key) {
                     if (extraMeta[key] !== undefined) {
@@ -783,7 +792,9 @@
                 meta.sceneName || '',
                 meta.savedReplayPath || '',
                 meta.inputUuid || meta.inputName || '',
-                meta.mediaAction || ''
+                meta.mediaAction || '',
+                meta.vendorName || '',
+                meta.eventType || ''
             ].join('|');
             if (eventKey === lastObsEventKey && now - lastObsEventAt < 2000) {
                 return;
@@ -806,6 +817,9 @@
                 return;
             }
             client.__ssnObsEventsBound = true;
+            client.on('VendorEvent', function(eventPayload) {
+                emitObsEvent('vendor_event', 'VendorEvent', eventPayload);
+            });
             client.on('StreamStateChanged', function(eventPayload) {
                 var state = String((eventPayload && eventPayload.outputState) || '').toLowerCase();
                 if (state.indexOf('started') !== -1) {
@@ -1573,6 +1587,28 @@
                     break;
 
                 // OBS Browser Source API Actions
+                case 'callVendorRequest':
+                    if (payload.vendorName && payload.requestType) {
+                        const client = await ensureObsWebSocket();
+                        if (!client) {
+                            logObsWebSocketUnavailable('Call Vendor Request');
+                            break;
+                        }
+                        try {
+                            await client.call('CallVendorRequest', {
+                                vendorName: String(payload.vendorName),
+                                requestType: String(payload.requestType),
+                                requestData: (payload.requestData && typeof payload.requestData === 'object' && !Array.isArray(payload.requestData))
+                                    ? payload.requestData
+                                    : {}
+                            });
+                        } catch (err) {
+                            console.error('[OBS WebSocket] Error calling vendor request:', err);
+                        }
+                    } else {
+                        console.warn('[OBS] Call Vendor Request requires vendorName and requestType');
+                    }
+                    break;
                 case 'obsChangeScene':
                     if (payload.sceneName) {
                         // Try OBS WebSocket first, then fall back to Browser Source API

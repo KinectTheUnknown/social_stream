@@ -2887,6 +2887,23 @@ class EventFlowSystem {
                 return event === 'replay_buffer_saved' || event === 'obs_replay_buffer_saved';
             }
 
+            case 'vendorEvent': {
+                if ((message.type || '').toLowerCase() !== 'obs') return false;
+                const event = messageEvent;
+                if (event !== 'vendor_event' && event !== 'obs_vendor_event') return false;
+                const configuredVendor = String(config.vendorName || '').trim().toLowerCase();
+                if (configuredVendor) {
+                    const eventVendor = String(message.meta?.vendorName ?? message.vendorName ?? '').trim().toLowerCase();
+                    if (eventVendor !== configuredVendor) return false;
+                }
+                const configuredType = String(config.eventType || '').trim().toLowerCase();
+                if (configuredType) {
+                    const actualType = String(message.meta?.eventType ?? message.eventType ?? '').trim().toLowerCase();
+                    if (actualType !== configuredType) return false;
+                }
+                return true;
+            }
+
             case 'compareProperty': {
                 const prop = config.property || 'donoValue';
                 const operator = config.operator || 'gt';
@@ -5012,6 +5029,60 @@ class EventFlowSystem {
                     console.warn('[OBS] sendTargetP2P not available');
                 }
                 break;
+
+            case 'callVendorRequest': {
+                const rawVendorName = String(config.vendorName || '').trim();
+                const rawRequestType = String(config.requestType || '').trim();
+                const vendorName = rawVendorName ? String(this.replaceTemplateVars(rawVendorName, message) || '').trim() : '';
+                const requestType = rawRequestType ? String(this.replaceTemplateVars(rawRequestType, message) || '').trim() : '';
+                if (!vendorName || !requestType) {
+                    console.warn('[OBS] callVendorRequest requires both vendorName and requestType');
+                    break;
+                }
+
+                let requestData = {};
+                if (config.requestData && typeof config.requestData === 'object' && !Array.isArray(config.requestData)) {
+                    const cloneWithTemplates = (val) => {
+                        if (typeof val === 'string') return this.replaceTemplateVars(val, message);
+                        if (Array.isArray(val)) return val.map(cloneWithTemplates);
+                        if (val && typeof val === 'object') {
+                            const out = {};
+                            Object.keys(val).forEach((k) => {
+                                out[k] = cloneWithTemplates(val[k]);
+                            });
+                            return out;
+                        }
+                        return val;
+                    };
+                    requestData = cloneWithTemplates(config.requestData);
+                } else if (typeof config.requestData === 'string' && config.requestData.trim() !== '') {
+                    try {
+                        const rendered = this.replaceTemplateVars(config.requestData, message);
+                        const parsed = JSON.parse(rendered);
+                        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                            requestData = parsed;
+                        } else {
+                            requestData = {};
+                        }
+                    } catch (err) {
+                        console.error('[OBS] callVendorRequest invalid requestData JSON:', err);
+                        break;
+                    }
+                }
+
+                const actionPayload = {
+                    actionType: 'callVendorRequest',
+                    vendorName,
+                    requestType,
+                    requestData
+                };
+                if (this.sendTargetP2P && typeof this.sendTargetP2P === 'function') {
+                    this.sendTargetP2P({ overlayNinja: actionPayload }, 'actions');
+                } else {
+                    console.warn('[OBS] sendTargetP2P not available on this instance');
+                }
+                break;
+            }
 
             case 'musicNowPlaying': {
                 // Adds the snapshot and a ready-to-send reply at meta.music. A numeric or array
