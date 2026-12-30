@@ -468,14 +468,6 @@ class EventFlowEditor {
                     { id: 'eventType', name: '📣 Event Type (Advanced)' },
                     { id: 'customJs', name: 'Custom Code' }
                 ]
-            },
-            {
-                id: 'vendor-events',
-                name: '🛒 Vendor Events',
-                expanded: false,
-                triggers: [
-                    { id: 'vendorEvent', name: '📦 Vendor Event' }
-                ]
             }
         ];
 
@@ -3559,30 +3551,7 @@ class EventFlowEditor {
 				case 'obsToggleSource':
 					node.config = { sourceName: 'Source 1', sceneName: '', groupName: '', visible: 'toggle' };
 					break;
-				case 'callVendorRequest':
-				html += `
-					<div class="property-group">
-						<label class="property-label">Vendor Name</label>
-						<input type="text" class="property-input" id="prop-vendorName"
-							value="${this.escapeHtml(node.config.vendorName || '')}" placeholder="e.g., obs-advanced-masks">
-					</div>
-					<div class="property-group">
-						<label class="property-label">Request Type</label>
-						<input type="text" class="property-input" id="prop-requestType"
-							value="${this.escapeHtml(node.config.requestType || '')}" placeholder="e.g., SetMaskEnabled">
-					</div>
-					<div class="property-group">
-						<label class="property-label">Request Data (JSON)</label>
-						<textarea class="property-input" id="prop-requestData" rows="4" placeholder='{"key": "value"}'>${this.escapeHtml(typeof node.config.requestData === 'string' ? node.config.requestData : JSON.stringify(node.config.requestData || {}, null, 2))}</textarea>
-						<div class="property-help">JSON object sent as <code>requestData</code>. Supports template variables like <code>{username}</code>.</div>
-					</div>
-					<div class="property-group" style="background: #0d47a1; color: #fff; padding: 10px; border-radius: 4px;">
-						<strong>Requires OBS WebSocket:</strong><br>
-						Enable OBS WebSocket v5 in OBS 28+ and keep the Flow Actions overlay open. The default server URL is <code>ws://127.0.0.1:4455</code>.
-					</div>`;
-				break;
-
-			case 'obsSetText':
+				case 'obsSetText':
 					node.config = { sourceName: 'Text (GDI+)', text: '{username}: {message}' };
 					break;
 				case 'obsMediaControl':
